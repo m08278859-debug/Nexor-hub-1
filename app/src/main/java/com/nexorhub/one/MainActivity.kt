@@ -62,7 +62,7 @@ private fun HubApp() {
         Scaffold(
             containerColor = Night,
             bottomBar = {
-                if (page !in listOf("submit_game", "submit_update")) {
+                if (page !in listOf("submit_game", "submit_update", "auth")) {
                     NavigationBar(containerColor = CardBg) {
                         NavigationBarItem(page == "catalog", { page = "catalog" }, icon = { Icon(Icons.Default.Apps, null) }, label = { Text("Каталог") })
                         NavigationBarItem(page == "profile", { page = "profile" }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("Профиль") })
