@@ -195,8 +195,11 @@ private fun CatalogScreen() {
                 Spacer(Modifier.height(6.dp))
                 Text("Здесь будут опубликованные и одобренные приложения.", color = Soft)
                 Spacer(Modifier.height(10.dp))
+                Text("У каждого приложения будет свой счётчик нажатий «Скачать».", color = Cyan, fontWeight = FontWeight.SemiBold)
+                Text("На сервере учитывается каждое принятое нажатие, включая повторные. Это число нажатий, а не число уникальных установок.", color = Soft, fontSize = 12.sp)
+                Spacer(Modifier.height(10.dp))
                 Text("Пользователей: —", color = Cyan, fontWeight = FontWeight.SemiBold)
-                Text("Точное число появится после подключения серверного счётчика аккаунтов.", color = Soft, fontSize = 12.sp)
+                Text("Общий счётчик аккаунтов и статистика скачиваний появятся после подключения сервера.", color = Soft, fontSize = 12.sp)
             }
         }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
