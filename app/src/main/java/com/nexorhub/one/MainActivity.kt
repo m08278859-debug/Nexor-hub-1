@@ -3,7 +3,11 @@ package com.nexorhub.one
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -12,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,32 +35,85 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun HubApp() {
-    var page by remember { mutableStateOf(0) }
-    var message by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("nexor_hub_profile", 0) }
+    var nickname by remember { mutableStateOf(prefs.getString("nickname", "") ?: "") }
+    var page by remember { mutableStateOf("catalog") }
+    var submissionType by remember { mutableStateOf("game") }
+    var selectedGame by remember { mutableStateOf("") }
+    var fileName by remember { mutableStateOf("") }
+    var gameName by remember { mutableStateOf("") }
+    var version by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+    var notice by remember { mutableStateOf<String?>(null) }
+
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "APK выбран"
+            notice = "Файл выбран. Пока он остаётся на устройстве: серверная передача и проверка ещё не подключены."
+        }
+    }
+
     MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Night, surface = CardBg)) {
         Scaffold(
             containerColor = Night,
             bottomBar = {
-                NavigationBar(containerColor = CardBg) {
-                    NavigationBarItem(page == 0, { page = 0 }, icon = { Icon(Icons.Default.Apps, null) }, label = { Text("Каталог") })
-                    NavigationBarItem(page == 1, { page = 1 }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("Профиль") })
-                    NavigationBarItem(page == 2, { page = 2 }, icon = { Icon(Icons.Default.AdminPanelSettings, null) }, label = { Text("Админ") })
+                if (page !in listOf("submit_game", "submit_update")) {
+                    NavigationBar(containerColor = CardBg) {
+                        NavigationBarItem(page == "catalog", { page = "catalog" }, icon = { Icon(Icons.Default.Apps, null) }, label = { Text("Каталог") })
+                        NavigationBarItem(page == "profile", { page = "profile" }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("Профиль") })
+                        NavigationBarItem(page == "admin", { page = "admin" }, icon = { Icon(Icons.Default.AdminPanelSettings, null) }, label = { Text("Админ") })
+                    }
                 }
             }
         ) { inset ->
             Column(Modifier.fillMaxSize().padding(inset)) {
                 when (page) {
-                    1 -> ProfileScreen(
-                        onGame = { message = "Форма отправки игры подключится вместе с сервером." },
-                        onUpdate = { message = "Здесь появится выбор игры, затем выбор APK обновления." }
+                    "profile" -> ProfileScreen(
+                        nickname = nickname,
+                        onNickname = { nickname = it; prefs.edit().putString("nickname", it).apply() },
+                        onGame = { gameName = ""; version = ""; notes = ""; fileName = ""; page = "submit_game" },
+                        onUpdate = { selectedGame = ""; version = ""; notes = ""; fileName = ""; page = "submit_update" }
                     )
-                    2 -> AdminScreen { message = "Защищённый вход и очередь заявок подключаются на серверном этапе." }
+                    "submit_game" -> SubmissionScreen(
+                        title = "Добавить игру",
+                        isUpdate = false,
+                        gameName = gameName,
+                        onGameName = { gameName = it },
+                        selectedGame = selectedGame,
+                        onSelectedGame = { selectedGame = it },
+                        version = version,
+                        onVersion = { version = it },
+                        notes = notes,
+                        onNotes = { notes = it },
+                        fileName = fileName,
+                        onChooseFile = { filePicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) },
+                        onBack = { page = "profile" },
+                        onSubmit = { notice = "Черновик заявки подготовлен. Отправка станет доступна после подключения сервера."; }
+                    )
+                    "submit_update" -> SubmissionScreen(
+                        title = "Добавить обновление",
+                        isUpdate = true,
+                        gameName = gameName,
+                        onGameName = { gameName = it },
+                        selectedGame = selectedGame,
+                        onSelectedGame = { selectedGame = it },
+                        version = version,
+                        onVersion = { version = it },
+                        notes = notes,
+                        onNotes = { notes = it },
+                        fileName = fileName,
+                        onChooseFile = { filePicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) },
+                        onBack = { page = "profile" },
+                        onSubmit = { notice = "Черновик обновления подготовлен. Старая версия останется без изменений до одобрения новой."; }
+                    )
+                    "admin" -> AdminScreen { notice = "Защищённый вход и очередь заявок подключим через сервер. Встроенного пароля в приложении не будет." }
                     else -> CatalogScreen()
                 }
-                message?.let {
+                notice?.let {
                     AlertDialog(
-                        onDismissRequest = { message = null },
-                        confirmButton = { TextButton(onClick = { message = null }) { Text("Понятно") } },
+                        onDismissRequest = { notice = null },
+                        confirmButton = { TextButton(onClick = { notice = null }) { Text("Понятно") } },
                         title = { Text("Nexor Hub 1") }, text = { Text(it) }
                     )
                 }
@@ -90,19 +148,92 @@ private fun CatalogScreen() {
 }
 
 @Composable
-private fun ProfileScreen(onGame: () -> Unit, onUpdate: () -> Unit) {
-    Column(Modifier.fillMaxSize()) {
+private fun ProfileScreen(
+    nickname: String,
+    onNickname: (String) -> Unit,
+    onGame: () -> Unit,
+    onUpdate: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PageHeader("Профиль пользователя")
         Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp), colors = CardDefaults.cardColors(containerColor = CardBg)) {
-            Column(Modifier.padding(18.dp)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Default.AccountCircle, null, tint = Cyan, modifier = Modifier.size(42.dp))
-                Text("Гость", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Регистрация по никнейму будет добавлена позже.", color = Soft)
+                Text("Твой никнейм", fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = nickname,
+                    onValueChange = onNickname,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Введи никнейм") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedBorderColor = Cyan,
+                        unfocusedBorderColor = Soft
+                    )
+                )
+                Text("Никнейм сохраняется на этом устройстве. Общая учётная запись появится после подключения сервера.", color = Soft, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(14.dp))
         HubAction("Добавить игру", "Отправить новую игру на проверку", Icons.Default.AddBox, onGame)
-        HubAction("Добавить обновление", "Выбрать свою игру, затем файл обновления", Icons.Default.SystemUpdate, onUpdate)
+        HubAction("Добавить обновление", "Выбрать свою игру и файл новой версии", Icons.Default.SystemUpdate, onUpdate)
+    }
+}
+
+@Composable
+private fun SubmissionScreen(
+    title: String,
+    isUpdate: Boolean,
+    gameName: String,
+    onGameName: (String) -> Unit,
+    selectedGame: String,
+    onSelectedGame: (String) -> Unit,
+    version: String,
+    onVersion: (String) -> Unit,
+    notes: String,
+    onNotes: (String) -> Unit,
+    fileName: String,
+    onChooseFile: () -> Unit,
+    onBack: () -> Unit,
+    onSubmit: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = Color.White) }
+            Column {
+                Text(title, color = Cyan, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text("Заявка на публикацию", color = Soft, fontSize = 12.sp)
+            }
+        }
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (isUpdate) {
+                Text("Выбери свою игру", color = Color.White, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    value = selectedGame,
+                    onValueChange = onSelectedGame,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Название опубликованной игры") }
+                )
+            } else {
+                OutlinedTextField(value = gameName, onValueChange = onGameName, modifier = Modifier.fillMaxWidth(), label = { Text("Название игры") }, singleLine = true)
+            }
+            OutlinedTextField(value = version, onValueChange = onVersion, modifier = Modifier.fillMaxWidth(), label = { Text("Версия, например 1.0.1") }, singleLine = true)
+            OutlinedTextField(value = notes, onValueChange = onNotes, modifier = Modifier.fillMaxWidth(), label = { Text("Что нового / описание") }, minLines = 3)
+            OutlinedButton(onClick = onChooseFile, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.UploadFile, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (fileName.isBlank()) "Выбрать APK-файл" else "Файл: $fileName")
+            }
+            Text("После подключения сервера файл будет передан на автоматическую проверку, а затем отправлен администратору. Сейчас выбор файла работает локально и ничего не загружает.", color = Soft, fontSize = 12.sp)
+            Button(
+                onClick = onSubmit,
+                enabled = version.isNotBlank() && fileName.isNotBlank() && (if (isUpdate) selectedGame.isNotBlank() else gameName.isNotBlank()),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Подготовить заявку") }
+        }
     }
 }
 
