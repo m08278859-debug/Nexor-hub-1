@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -38,7 +39,10 @@ private fun HubApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("nexor_hub_profile", 0) }
     var nickname by remember { mutableStateOf(prefs.getString("nickname", "") ?: "") }
-    var page by remember { mutableStateOf("catalog") }
+    var password by remember { mutableStateOf("") }
+    var authMode by remember { mutableStateOf("register") }
+    var captchaAnswer by remember { mutableStateOf("") }
+    var page by remember { mutableStateOf("auth") }
     var submissionType by remember { mutableStateOf("game") }
     var selectedGame by remember { mutableStateOf("") }
     var fileName by remember { mutableStateOf("") }
@@ -69,6 +73,26 @@ private fun HubApp() {
         ) { inset ->
             Column(Modifier.fillMaxSize().padding(inset)) {
                 when (page) {
+                    "auth" -> AuthScreen(
+                        mode = authMode,
+                        onMode = { authMode = it; password = ""; captchaAnswer = "" },
+                        nickname = nickname,
+                        onNickname = { nickname = it },
+                        password = password,
+                        onPassword = { password = it },
+                        captchaAnswer = captchaAnswer,
+                        onCaptchaAnswer = { captchaAnswer = it },
+                        onSubmit = {
+                            val passwordOk = password.length >= 8 && password.any { it.isLetter() } && password.any { it.isDigit() }
+                            val captchaOk = captchaAnswer.trim() == "7"
+                            notice = when {
+                                nickname.trim().length < 3 -> "Никнейм должен содержать не менее 3 символов."
+                                !passwordOk -> "Пароль должен содержать минимум 8 символов, буквы и цифры."
+                                !captchaOk -> "Ответ на проверочный вопрос неверный."
+                                else -> "Локальная проверка пройдена. Настоящая регистрация и вход пока не выполняются: сервер, защита пароля и CAPTCHA ещё не подключены."
+                            }
+                        }
+                    )
                     "profile" -> ProfileScreen(
                         nickname = nickname,
                         onNickname = { nickname = it; prefs.edit().putString("nickname", it).apply() },
@@ -123,6 +147,37 @@ private fun HubApp() {
 }
 
 @Composable
+private fun AuthScreen(
+    mode: String, onMode: (String) -> Unit,
+    nickname: String, onNickname: (String) -> Unit,
+    password: String, onPassword: (String) -> Unit,
+    captchaAnswer: String, onCaptchaAnswer: (String) -> Unit,
+    onSubmit: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.Center) {
+        Text("NEXOR HUB 1", color = Cyan, fontSize = 29.sp, fontWeight = FontWeight.Black)
+        Text("Аккаунт пользователя", color = Soft)
+        Spacer(Modifier.height(24.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (mode == "register") "Создать аккаунт" else "Войти", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = mode == "register", onClick = { onMode("register") }, label = { Text("Регистрация") })
+                    FilterChip(selected = mode == "login", onClick = { onMode("login") }, label = { Text("Вход") })
+                }
+                OutlinedTextField(value = nickname, onValueChange = onNickname, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Никнейм") }, placeholder = { Text("Не менее 3 символов") })
+                OutlinedTextField(value = password, onValueChange = onPassword, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Пароль") }, visualTransformation = PasswordVisualTransformation(), supportingText = { Text("Минимум 8 символов, буквы и цифры") })
+                Text("Проверка от ботов · демо-вопрос", color = Cyan, fontWeight = FontWeight.SemiBold)
+                Text("Сколько будет 4 + 3?", color = Color.White)
+                OutlinedTextField(value = captchaAnswer, onValueChange = onCaptchaAnswer, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Ответ") })
+                Button(onClick = onSubmit, modifier = Modifier.fillMaxWidth()) { Text(if (mode == "register") "Создать аккаунт" else "Войти") }
+                Text("Внимание: сейчас это только экран и локальная проверка полей. Настоящая CAPTCHA, создание аккаунта, вход и безопасное хранение пароля требуют серверной части.", color = Soft, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
 private fun PageHeader(subtitle: String) {
     Column(Modifier.fillMaxWidth().padding(20.dp)) {
         Text("NEXOR HUB 1", color = Cyan, fontSize = 25.sp, fontWeight = FontWeight.Black)
@@ -139,6 +194,9 @@ private fun CatalogScreen() {
                 Text("Каталог пока пуст", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
                 Text("Здесь будут опубликованные и одобренные приложения.", color = Soft)
+                Spacer(Modifier.height(10.dp))
+                Text("Пользователей: —", color = Cyan, fontWeight = FontWeight.SemiBold)
+                Text("Точное число появится после подключения серверного счётчика аккаунтов.", color = Soft, fontSize = 12.sp)
             }
         }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
